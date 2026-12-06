@@ -43,8 +43,6 @@ platform:
   messaging:
     enabled: true
     default-locale: pt-BR
-    datasource:
-      enabled: false
     cache:
       enabled: true
       namespace: platform-messaging
