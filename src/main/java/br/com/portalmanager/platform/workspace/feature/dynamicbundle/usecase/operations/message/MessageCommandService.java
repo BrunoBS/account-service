@@ -3,6 +3,7 @@ package br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.op
 import br.com.portalmanager.platform.library.audit.api.annotation.Auditable;
 import br.com.portalmanager.platform.library.audit.api.contract.model.AuditAction;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.Message;
+import br.com.portalmanager.platform.workspace.feature.dynamicbundle.integration.MessageCacheChangedEvent;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.message.MessageRepository;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.messagetranslator.MessageTranslatorRepository.DeletionSnapshot;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.mapping.message.MessageMapper;
@@ -13,6 +14,7 @@ import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.ope
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.port.MicroserviceReferencePort;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.validation.message.MessageValidator;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,7 @@ public class MessageCommandService {
     private final MessageMapper mapper;
     private final MessageValidator validator;
     private final MicroserviceReferencePort microservices;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MessageCommandService(
             MessageRepository messageRepository,
@@ -37,7 +40,8 @@ public class MessageCommandService {
             MessageNormalizer normalizer,
             MessageMapper mapper,
             MessageValidator validator,
-            MicroserviceReferencePort microservices) {
+            MicroserviceReferencePort microservices,
+            ApplicationEventPublisher eventPublisher) {
         this.messageRepository = messageRepository;
         this.translatorCommandService = translatorCommandService;
         this.finder = finder;
@@ -45,6 +49,7 @@ public class MessageCommandService {
         this.mapper = mapper;
         this.validator = validator;
         this.microservices = microservices;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -61,6 +66,7 @@ public class MessageCommandService {
         if (input.translators() != null && !input.translators().isEmpty()) {
             translatorCommandService.createAllForNewMessage(savedMessage, input.translators(), now);
         }
+        publishCacheChange(savedMessage);
         return mapper.toOutput(savedMessage, input.microserviceIdentifier());
     }
 
@@ -73,8 +79,9 @@ public class MessageCommandService {
         Long microserviceId = validator.validateForUpdate(message, input);
 
         message.update(microserviceId, mapper.toDetails(input), LocalDateTime.now());
-        return mapper.toOutput(
-                messageRepository.saveAndFlush(message), input.microserviceIdentifier());
+        Message savedMessage = messageRepository.saveAndFlush(message);
+        publishCacheChange(savedMessage);
+        return mapper.toOutput(savedMessage, input.microserviceIdentifier());
     }
 
     @Transactional
@@ -82,7 +89,9 @@ public class MessageCommandService {
     public MessageOutput activate(String messageIdentifier) {
         Message message = finder.findMessageForUpdate(messageIdentifier);
         message.activate(LocalDateTime.now());
-        return toOutput(messageRepository.saveAndFlush(message));
+        Message savedMessage = messageRepository.saveAndFlush(message);
+        publishCacheChange(savedMessage);
+        return toOutput(savedMessage);
     }
 
     @Transactional
@@ -93,7 +102,9 @@ public class MessageCommandService {
     public MessageOutput inactivate(String messageIdentifier) {
         Message message = finder.findMessageForUpdate(messageIdentifier);
         message.inactivate(LocalDateTime.now());
-        return toOutput(messageRepository.saveAndFlush(message));
+        Message savedMessage = messageRepository.saveAndFlush(message);
+        publishCacheChange(savedMessage);
+        return toOutput(savedMessage);
     }
 
     @Transactional
@@ -102,6 +113,7 @@ public class MessageCommandService {
         Message message = finder.findMessageForUpdate(messageIdentifier);
         message.requireInactiveForDeletion();
         MessageOutput removedMessage = toOutput(message);
+        Long messageId = message.getId();
         List<DeletionSnapshot> translatorSnapshots =
                 finder.findTranslatorSnapshotsForDeletion(message);
         if (!translatorSnapshots.isEmpty()) {
@@ -109,7 +121,12 @@ public class MessageCommandService {
         }
         messageRepository.delete(message);
         messageRepository.flush();
+        eventPublisher.publishEvent(new MessageCacheChangedEvent(messageId));
         return removedMessage;
+    }
+
+    private void publishCacheChange(Message message) {
+        eventPublisher.publishEvent(new MessageCacheChangedEvent(message.getId()));
     }
 
     private MessageOutput toOutput(Message message) {

@@ -4,6 +4,7 @@ import br.com.portalmanager.platform.library.audit.api.annotation.Auditable;
 import br.com.portalmanager.platform.library.audit.api.contract.model.AuditAction;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.Message;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.messagetranslator.MessageTranslator;
+import br.com.portalmanager.platform.workspace.feature.dynamicbundle.integration.MessageCacheChangedEvent;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.messagetranslator.MessageTranslatorRepository;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.messagetranslator.MessageTranslatorRepository.DeletionSnapshot;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.model.messagetranslator.CreateMessageTranslatorInput;
@@ -14,6 +15,7 @@ import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.map
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.operations.messagetranslator.MessageTranslatorNormalizer;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.validation.messagetranslator.MessageTranslatorValidator;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,18 +30,21 @@ public class MessageTranslatorCommandService {
     private final MessageTranslatorNormalizer normalizer;
     private final MessageTranslatorMapper mapper;
     private final MessageTranslatorValidator validator;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MessageTranslatorCommandService(
             MessageTranslatorRepository translatorRepository,
             MessageFinder finder,
             MessageTranslatorNormalizer normalizer,
             MessageTranslatorMapper mapper,
-            MessageTranslatorValidator validator) {
+            MessageTranslatorValidator validator,
+            ApplicationEventPublisher eventPublisher) {
         this.translatorRepository = translatorRepository;
         this.finder = finder;
         this.normalizer = normalizer;
         this.mapper = mapper;
         this.validator = validator;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -55,7 +60,9 @@ public class MessageTranslatorCommandService {
         validator.validateForCreate(message, input);
 
         MessageTranslator translator = mapper.toDomain(message, input, LocalDateTime.now());
-        return mapper.toOutput(translatorRepository.saveAndFlush(translator));
+        MessageTranslator savedTranslator = translatorRepository.saveAndFlush(translator);
+        publishCacheChange(message);
+        return mapper.toOutput(savedTranslator);
     }
 
     @Transactional
@@ -75,7 +82,9 @@ public class MessageTranslatorCommandService {
         validator.validateForUpdate(translator, input);
 
         translator.update(mapper.toDetails(input), LocalDateTime.now());
-        return mapper.toOutput(translatorRepository.saveAndFlush(translator));
+        MessageTranslator savedTranslator = translatorRepository.saveAndFlush(translator);
+        publishCacheChange(message);
+        return mapper.toOutput(savedTranslator);
     }
 
     @Transactional
@@ -88,7 +97,9 @@ public class MessageTranslatorCommandService {
         MessageTranslator translator =
                 finder.findTranslatorForUpdate(message, translatorIdentifier);
         translator.activate(LocalDateTime.now());
-        return mapper.toOutput(translatorRepository.saveAndFlush(translator));
+        MessageTranslator savedTranslator = translatorRepository.saveAndFlush(translator);
+        publishCacheChange(message);
+        return mapper.toOutput(savedTranslator);
     }
 
     @Transactional
@@ -102,7 +113,9 @@ public class MessageTranslatorCommandService {
         MessageTranslator translator =
                 finder.findTranslatorForUpdate(message, translatorIdentifier);
         translator.inactivate(LocalDateTime.now());
-        return mapper.toOutput(translatorRepository.saveAndFlush(translator));
+        MessageTranslator savedTranslator = translatorRepository.saveAndFlush(translator);
+        publishCacheChange(message);
+        return mapper.toOutput(savedTranslator);
     }
 
     @Transactional
@@ -118,7 +131,12 @@ public class MessageTranslatorCommandService {
         MessageTranslatorOutput removedTranslator = mapper.toOutput(translator);
         translatorRepository.delete(translator);
         translatorRepository.flush();
+        publishCacheChange(message);
         return removedTranslator;
+    }
+
+    private void publishCacheChange(Message message) {
+        eventPublisher.publishEvent(new MessageCacheChangedEvent(message.getId()));
     }
 
     /**

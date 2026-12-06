@@ -18,6 +18,8 @@ import java.util.Optional;
 
 @Repository
 public interface MessageTranslatorRepository extends JpaRepository<MessageTranslator, Long> {
+    List<MessageTranslator> findAllByMessageId(Long messageId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
             """

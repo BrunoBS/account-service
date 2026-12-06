@@ -56,6 +56,10 @@
         </dependency>
         <dependency>
             <groupId>br.com.portalmanager.platform.library</groupId>
+            <artifactId>platform-messaging</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>br.com.portalmanager.platform.library</groupId>
             <artifactId>platform-scheduling</artifactId>
             <version>${platform.libraries.version}</version>
         </dependency>

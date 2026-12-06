@@ -48,6 +48,7 @@ platform:
       view-name: vw_dynamic_bundle_messages
     cache:
       enabled: false
+      namespace: platform-messaging
   schema-validation:
     fallback-code: DEFAULT
     view-name: vw_platform_resource_schemas
