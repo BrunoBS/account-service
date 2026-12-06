@@ -4,6 +4,7 @@ import br.com.portalmanager.platform.library.authorization.api.model.Authorizati
 import br.com.portalmanager.platform.workspace.entrypoint.dynamicbundle.message.request.CreateMessageRequest;
 import br.com.portalmanager.platform.workspace.entrypoint.dynamicbundle.message.request.UpdateMessageRequest;
 import br.com.portalmanager.platform.workspace.entrypoint.dynamicbundle.message.response.MessageResponse;
+import br.com.portalmanager.platform.workspace.entrypoint.dynamicbundle.message.response.MessageCacheRefreshResponse;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.facade.message.MessageFacade;
 
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/dynamic-bundles/messages")
@@ -88,5 +92,22 @@ public class MessageController {
             AuthorizationContext context, @PathVariable("identifier") String messageIdentifier) {
         facade.delete(context, messageIdentifier);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/cache/refresh")
+    public ResponseEntity<MessageCacheRefreshResponse> refreshCache(AuthorizationContext context) {
+        MessageCacheRefreshResponse response = MessageCacheRefreshResponse.from(facade.refreshCache(context));
+        URI location = URI.create("/api/v1/dynamic-bundles/messages/cache/refresh/" + response.identifier());
+        return ResponseEntity.accepted().location(location).body(response);
+    }
+
+    @GetMapping("/cache/refresh/{operationIdentifier}")
+    public ResponseEntity<MessageCacheRefreshResponse> findCacheRefresh(
+            AuthorizationContext context,
+            @PathVariable UUID operationIdentifier) {
+        return facade.findCacheRefresh(context, operationIdentifier)
+                .map(MessageCacheRefreshResponse::from)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

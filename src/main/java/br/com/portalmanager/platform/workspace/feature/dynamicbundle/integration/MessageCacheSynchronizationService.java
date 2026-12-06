@@ -1,11 +1,11 @@
 package br.com.portalmanager.platform.workspace.feature.dynamicbundle.integration;
 
-import br.com.portalmanager.platform.library.messaging.api.cache.ApiMessageCachePublisher;
 import br.com.portalmanager.platform.library.messaging.api.model.ApiMessage;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.Message;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.messagetranslator.MessageTranslator;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.message.MessageRepository;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.repository.messagetranslator.MessageTranslatorRepository;
+import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.port.MessageCacheStore;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.port.MicroserviceReferencePort;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.port.MicroserviceReferencePort.Reference;
 
@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,34 +32,34 @@ public class MessageCacheSynchronizationService {
     private final MessageRepository messageRepository;
     private final MessageTranslatorRepository translatorRepository;
     private final MicroserviceReferencePort microservices;
-    private final ApiMessageCachePublisher cachePublisher;
+    private final MessageCacheStore cacheStore;
 
     public MessageCacheSynchronizationService(
             MessageRepository messageRepository,
             MessageTranslatorRepository translatorRepository,
             MicroserviceReferencePort microservices,
-            ApiMessageCachePublisher cachePublisher) {
+            MessageCacheStore cacheStore) {
         this.messageRepository = messageRepository;
         this.translatorRepository = translatorRepository;
         this.microservices = microservices;
-        this.cachePublisher = cachePublisher;
+        this.cacheStore = cacheStore;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
-    public void synchronizeMessage(Long messageId) {
+    public synchronized void synchronizeMessage(Long messageId) {
         if (messageId == null || messageId <= 0) {
             throw new IllegalArgumentException("messageId must be a positive value");
         }
         Message message = messageRepository.findById(messageId).orElse(null);
         if (message == null || message.isInactive()) {
-            cachePublisher.replaceSource(messageId, List.of());
+            cacheStore.replaceMessage(messageId, List.of());
             return;
         }
-        cachePublisher.replaceSource(messageId, runtimeMessages(message));
+        cacheStore.replaceMessage(messageId, runtimeMessages(message));
     }
 
     @Transactional(readOnly = true)
-    public void synchronizeAll() {
+    public synchronized void synchronizeAll() {
         List<Message> messages = messageRepository.findAll();
         Collection<Long> microserviceIds = messages.stream()
                 .filter(message -> !message.isInactive())
@@ -79,7 +80,7 @@ public class MessageCacheSynchronizationService {
             }
             snapshot.put(message.getId(), toApiMessages(message, reference));
         }
-        cachePublisher.replaceAll(snapshot);
+        cacheStore.replaceAll(snapshot);
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -89,6 +90,18 @@ public class MessageCacheSynchronizationService {
             synchronizeAll();
         } catch (RuntimeException exception) {
             log.error("Dynamic Bundle message cache reconciliation failed; current cache was not replaced", exception);
+        }
+    }
+
+    @Scheduled(
+            fixedDelayString = "${workspace.dynamic-bundle.message-cache.reconciliation.interval:PT12H}",
+            initialDelayString = "${workspace.dynamic-bundle.message-cache.reconciliation.initial-delay:PT12H}")
+    @Transactional(readOnly = true)
+    public void reconcileCache() {
+        try {
+            synchronizeAll();
+        } catch (RuntimeException exception) {
+            log.error("Dynamic Bundle message cache reconciliation failed", exception);
         }
     }
 

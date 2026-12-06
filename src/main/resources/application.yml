@@ -74,6 +74,11 @@ workspace:
     reconciliation:
       enabled: true
       interval: PT1H
+  dynamic-bundle:
+    message-cache:
+      reconciliation:
+        interval: PT12H
+        initial-delay: PT12H
 
 # Expose only aggregate status. Keep dependencies out of liveness.
 management:
