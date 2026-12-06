@@ -44,10 +44,9 @@ platform:
     enabled: true
     default-locale: pt-BR
     datasource:
-      enabled: true
-      view-name: vw_dynamic_bundle_messages
-    cache:
       enabled: false
+    cache:
+      enabled: true
       namespace: platform-messaging
   schema-validation:
     fallback-code: DEFAULT

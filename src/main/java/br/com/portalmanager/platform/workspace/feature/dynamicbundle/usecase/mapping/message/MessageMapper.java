@@ -2,7 +2,6 @@ package br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.ma
 
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.MessageDetails;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.Message;
-import br.com.portalmanager.platform.workspace.feature.dynamicbundle.domain.message.Message;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.model.message.CreateMessageInput;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.model.message.MessageOutput;
 import br.com.portalmanager.platform.workspace.feature.dynamicbundle.usecase.model.message.UpdateMessageInput;
